@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12151a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="mimu-mon" />
+  <link rel="manifest" href="manifest.json" />
+  <title>mimu-mon</title>
+  <style>
+    :root {
+      --bg: #12151a;
+      --panel: #1a1f27;
+      --line: #2a3140;
+      --text: #e8edf5;
+      --muted: #8b95a8;
+      --accent: #3d9a7a;
+      --warn: #c47a3a;
+      --err: #c45c5c;
+      --bar: #243041;
+      --gap: 6px;
+      --pad: 8px;
+      --radius: 10px;
+      --font: "IBM Plex Sans", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      --mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: radial-gradient(120% 80% at 50% -20%, #1c2430 0%, #12151a 55%);
+      color: #e8edf5;
+      font-family: var(--font);
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    header {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      padding: 8px 12px 4px;
+      -webkit-flex: 0 0 auto;
+      flex: 0 0 auto;
+      position: -webkit-sticky;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #12151a;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    header .hdr-actions { white-space: nowrap; }
+    header .hdr-actions .btn { margin-left: 6px; }
+    header button, .btn {
+      -webkit-appearance: none;
+      appearance: none;
+      border: 1px solid #2a3140;
+      background: #1a1f27;
+      color: #e8edf5;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    main#board {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 8px 8px;
+    }
+    main#board[data-count="0"] {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: center;
+      justify-content: center;
+      color: #8b95a8;
+      font-size: 0.95rem;
+    }
+    /* multi-host: stack cards; table avoids broken CSS Grid on old WebViews */
+    main#board[data-count="2"] .host,
+    main#board[data-count="3"] .host {
+      margin-bottom: 6px;
+    }
+
+    .host {
+      background: #1a1f27;
+      border: 1px solid #2a3140;
+      border-radius: 10px;
+      padding: 8px;
+      overflow: hidden;
+      margin-bottom: 0;
+    }
+    .host.error { border-color: #7a3a3a; }
+    .host-top {
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .host-name {
+      float: left;
+      font-weight: 650;
+      font-size: 0.95rem;
+      max-width: 65%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .host-meta {
+      float: right;
+      color: #8b95a8;
+      font-size: 0.68rem;
+      font-family: var(--mono);
+      white-space: nowrap;
+    }
+    .host-top:after { content: ""; display: table; clear: both; }
+
+    /* All metric rows: old-safe table layout (never collapses to 1 column) */
+    .rows {
+      width: 100%;
+    }
+    .row {
+      display: table;
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 8px 0;
+      margin: 0 0 8px 0;
+    }
+    .row.gauges {
+      border-spacing: 2px 0;
+      margin-bottom: 6px;
+    }
+    .row > .metric,
+    .row > .gauge-cell {
+      display: table-cell;
+      vertical-align: top;
+      width: 50%;
+    }
+    .row.gauges > .gauge-cell {
+      width: 25%;
+      text-align: center;
+    }
+
+    .metric {
+      min-width: 0;
+    }
+    .metric-label {
+      overflow: hidden;
+      font-size: 0.68rem;
+      color: #8b95a8;
+      margin-bottom: 2px;
+    }
+    .metric-label > span:first-child { float: left; }
+    .metric-label .val {
+      float: right;
+      font-family: var(--mono);
+      color: #e8edf5;
+      font-weight: 600;
+    }
+    .metric-label:after { content: ""; display: table; clear: both; }
+    .metric-sub {
+      color: #8b95a8;
+      font-size: 0.62rem;
+      font-family: var(--mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .bar {
+      height: 5px;
+      background: #243041;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar > i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3d9a7a, #5ec4a0);
+      border-radius: inherit;
+    }
+    .bar.warn > i { background: linear-gradient(90deg, #c47a3a, #e0a35c); }
+    .bar.hot > i { background: linear-gradient(90deg, #c45c5c, #e08a8a); }
+
+    .gauge-cell {
+      min-width: 0;
+    }
+    .gauge-cell .g-title {
+      font-size: 0.62rem;
+      color: #8b95a8;
+      line-height: 1.1;
+      text-align: center;
+    }
+    .gauge-cell .g-rate {
+      font-size: 0.55rem;
+      font-family: var(--mono);
+      color: #8b95a8;
+      white-space: nowrap;
+      line-height: 1.1;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gauge {
+      width: 100%;
+      height: 52px;
+      position: relative;
+      margin: 0 auto;
+    }
+    .gauge svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .gauge .track { fill: none; stroke: #243041; stroke-width: 7; stroke-linecap: round; }
+    .gauge .arc { fill: none; stroke: #3d9a7a; stroke-width: 7; stroke-linecap: round; }
+    .gauge .arc.warn { stroke: #c47a3a; }
+    .gauge .arc.hot { stroke: #c45c5c; }
+    .gauge .needle {
+      stroke: #d7e0ef;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+    }
+    .gauge .hub { fill: #d7e0ef; }
+    .gauge .g-num {
+      position: absolute;
+      left: 0; right: 0;
+      bottom: 6%;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 650;
+      color: #e8edf5;
+      pointer-events: none;
+    }
+
+    .sub {
+      color: #8b95a8;
+      font-size: 0.7rem;
+      font-family: var(--mono);
+    }
+
+    #drawer {
+      position: fixed;
+      top: 0; right: 0; bottom: 0; left: 0;
+      background: rgba(0,0,0,.55);
+      display: none;
+      -webkit-align-items: flex-end;
+      align-items: flex-end;
+      z-index: 20;
+    }
+    #drawer.open {
+      display: -webkit-flex;
+      display: flex;
+    }
+    #drawer .panel {
+      width: 100%;
+      max-height: 88vh;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      background: #161b22;
+      border-radius: 16px 16px 0 0;
+      padding: 14px 14px 28px;
+      border-top: 1px solid #2a3140;
+    }
+    #drawer h2 { margin: 0 0 10px; font-size: 1rem; }
+    .host-form {
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .host-form label {
+      float: left;
+      width: 48%;
+      margin: 0 4% 10px 0;
+      font-size: 0.75rem;
+      color: #8b95a8;
+    }
+    .host-form label:nth-child(2) { margin-right: 0; }
+    .host-form label.span2 {
+      float: none;
+      clear: both;
+      display: block;
+      width: 100%;
+      margin: 0 0 10px 0;
+    }
+    input {
+      border: 1px solid #2a3140;
+      background: #0f1318;
+      color: #e8edf5;
+      border-radius: 8px;
+      padding: 10px;
+      font: inherit;
+      margin-top: 4px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .host-list { margin-top: 14px; }
+    .host-item {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-align-items: center;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid #2a3140;
+      border-radius: 10px;
+      background: #1a1f27;
+      margin-bottom: 8px;
+    }
+    .host-item strong { display: block; }
+    .host-item span { color: #8b95a8; font-size: 0.75rem; font-family: var(--mono); }
+    .danger { color: #ffb4b4; border-color: #5a3030; }
+    .actions { margin-top: 10px; }
+    .actions .btn { margin-right: 8px; }
+    .hint { color: #8b95a8; font-size: 0.78rem; margin: 0 0 10px; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      -webkit-transform: translateX(-50%);
+      transform: translateX(-50%);
+      max-width: 90%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #243041;
+      border: 1px solid #2a3140;
+      color: #e8edf5;
+      font-size: 0.85rem;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      -webkit-transition: opacity 0.2s ease;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+    .toast.err { border-color: #5a3030; background: #2a1a1a; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>mimu-mon</h1>
+    <div class="hdr-actions">
+      <button type="button" class="btn" id="btnLang">EN</button>
+      <button type="button" class="btn" id="btnFullscreen">全屏</button>
+      <button type="button" class="btn" id="btnSettings">设置</button>
+    </div>
+  </header>
+  <main id="board" data-count="0"></main>
+
+  <div id="drawer">
+    <div class="panel">
+      <h2 id="drawerTitle">主机设置</h2>
+      <p class="hint" id="hintHosts">最多 3 台。填写局域网 IP 与端口（默认 18888）。</p>
+      <p class="hint" id="hintFs">想去掉浏览器顶栏：安卓可点「全屏」；或把本页「添加到主屏幕」后再打开（iPhone / 安卓都更接近全屏）。</p>
+      <div class="host-form">
+        <label id="lblAlias">别名<input id="alias" placeholder="书房 PC" maxlength="24" /></label>
+        <label id="lblPort">端口<input id="port" type="number" placeholder="18888" value="18888" /></label>
+        <label class="span2" id="lblHost">IP / 主机名<input id="host" placeholder="192.168.1.10" autocomplete="off" /></label>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="btnAdd">添加</button>
+        <button type="button" class="btn" id="btnClose">关闭</button>
+      </div>
+      <div class="host-list" id="hostList"></div>
+      <p class="hint" id="addMsg" style="margin-top:10px"></p>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+(function () {
+  var STORAGE_KEY = "mimu-mon-hosts-v1";
+  var LANG_KEY = "mimu-mon-lang";
+  var MAX_HOSTS = 3;
+  var POLL_MS = 1000;
+  var GAUGE_MAX_BPS = 125 * 1024 * 1024;
+
+  var I18N = {
+    zh: {
+      settings: "设置", fullscreen: "全屏", exitFs: "退出全屏", langBtn: "EN",
+      drawerTitle: "主机设置",
+      hintHosts: "最多 3 台。填写局域网 IP 与端口（默认 18888）。",
+      hintFs: "想去掉浏览器顶栏：安卓可点「全屏」；或把本页「添加到主屏幕」后再打开（iPhone / 安卓都更接近全屏）。",
+      alias: "别名", port: "端口", hostIp: "IP / 主机名",
+      aliasPh: "书房 PC", add: "添加", close: "关闭",
+      emptyBoard: "添加最多 3 台主机后开始监控",
+      noHosts: "尚未添加主机", del: "删除", offline: "离线",
+      maxHosts: "最多添加 3 台主机", needHost: "请填写 IP / 主机名",
+      badPort: "端口无效", dupHost: "该主机已添加",
+      added: "已添加", addFail: "添加失败: ",
+      storageFail: "无法写入本地存储，主机仅本次有效",
+      fsFail: "当前浏览器不支持页面全屏，请改用「添加到主屏幕」",
+      fsFail2: "无法全屏，请改用「添加到主屏幕」",
+      timeout: "请求超时", noFetch: "浏览器不支持 fetch", connFail: "连接失败",
+      delayed: "延迟/错误",
+      cpu: "CPU", mem: "内存", gpu: "GPU", vram: "显存",
+      swap: "虚拟内存", diskUsage: "磁盘用量",
+      down: "下行", up: "上行", read: "读取", write: "写入",
+      defaultAlias: "主机"
+    },
+    en: {
+      settings: "Settings", fullscreen: "Fullscreen", exitFs: "Exit FS", langBtn: "中文",
+      drawerTitle: "Hosts",
+      hintHosts: "Up to 3 hosts. Enter LAN IP and port (default 18888).",
+      hintFs: "To hide the browser chrome: tap Fullscreen on Android, or Add to Home Screen (best on iPhone).",
+      alias: "Alias", port: "Port", hostIp: "IP / hostname",
+      aliasPh: "Living room PC", add: "Add", close: "Close",
+      emptyBoard: "Add up to 3 hosts to start monitoring",
+      noHosts: "No hosts yet", del: "Delete", offline: "Offline",
+      maxHosts: "Maximum 3 hosts", needHost: "Enter IP / hostname",
+      badPort: "Invalid port", dupHost: "Host already added",
+      added: "Added", addFail: "Add failed: ",
+      storageFail: "Cannot write localStorage; hosts are session-only",
+      fsFail: "Fullscreen not supported; use Add to Home Screen instead",
+      fsFail2: "Cannot enter fullscreen; use Add to Home Screen",
+      timeout: "Timeout", noFetch: "fetch not supported", connFail: "Connection failed",
+      delayed: "Slow / error",
+      cpu: "CPU", mem: "Memory", gpu: "GPU", vram: "VRAM",
+      swap: "Swap", diskUsage: "Disk used",
+      down: "Down", up: "Up", read: "Read", write: "Write",
+      defaultAlias: "Host"
+    }
+  };
+
+  var lang = loadLang();
+  var hosts = loadHosts();
+  var inflight = {};
+  var latest = {};
+  var errors = {};
+  var toastTimer = null;
+
+  var board = document.getElementById("board");
+  var drawer = document.getElementById("drawer");
+  var hostList = document.getElementById("hostList");
+
+  function t(key) {
+    var pack = I18N[lang] || I18N.zh;
+    return pack[key] != null ? pack[key] : (I18N.zh[key] || key);
+  }
+
+  function loadLang() {
+    try {
+      var v = localStorage.getItem(LANG_KEY);
+      return v === "en" ? "en" : "zh";
+    } catch (e) {
+      return "zh";
+    }
+  }
+
+  function saveLang() {
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+  }
+
+  function setLabelText(labelEl, text) {
+    if (!labelEl) return;
+    var input = labelEl.querySelector("input");
+    labelEl.innerHTML = "";
+    labelEl.appendChild(document.createTextNode(text));
+    if (input) labelEl.appendChild(input);
+  }
+
+  function applyStaticUi() {
+    var btnFs = document.getElementById("btnFullscreen");
+    var btnSet = document.getElementById("btnSettings");
+    var btnLang = document.getElementById("btnLang");
+    if (btnSet) btnSet.textContent = t("settings");
+    if (btnLang) btnLang.textContent = t("langBtn");
+    if (btnFs) btnFs.textContent = getFullscreenElement() ? t("exitFs") : t("fullscreen");
+    var title = document.getElementById("drawerTitle");
+    if (title) title.textContent = t("drawerTitle");
+    var h1 = document.getElementById("hintHosts");
+    if (h1) h1.textContent = t("hintHosts");
+    var h2 = document.getElementById("hintFs");
+    if (h2) h2.textContent = t("hintFs");
+    setLabelText(document.getElementById("lblAlias"), t("alias"));
+    setLabelText(document.getElementById("lblPort"), t("port"));
+    setLabelText(document.getElementById("lblHost"), t("hostIp"));
+    var alias = document.getElementById("alias");
+    if (alias) alias.placeholder = t("aliasPh");
+    var btnAdd = document.getElementById("btnAdd");
+    if (btnAdd) btnAdd.textContent = t("add");
+    var btnClose = document.getElementById("btnClose");
+    if (btnClose) btnClose.textContent = t("close");
+  }
+
+  function on(el, ev, fn) {
+    if (!el) return;
+    if (el.addEventListener) el.addEventListener(ev, fn, false);
+    else if (el.attachEvent) el.attachEvent("on" + ev, fn);
+  }
+
+  on(document.getElementById("btnLang"), "click", function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    lang = lang === "zh" ? "en" : "zh";
+    saveLang();
+    applyStaticUi();
+    renderHostList();
+    renderBoard();
+  });
+
+  function openSettings(e) {
+    if (e) {
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopPropagation) e.stopPropagation();
+    }
+    drawer.className = "open";
+    setAddMsg("");
+    renderHostList();
+    return false;
+  }
+
+  function closeSettings(e) {
+    if (e) {
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopPropagation) e.stopPropagation();
+    }
+    drawer.className = "";
+    return false;
+  }
+
+  // Bind settings with click + touchend for old WebViews
+  var btnSettings = document.getElementById("btnSettings");
+  on(btnSettings, "click", openSettings);
+  on(btnSettings, "touchend", function (e) {
+    e.preventDefault();
+    openSettings(e);
+  });
+
+  function isStandalone() {
+    try {
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    } catch (e) {}
+    return !!window.navigator.standalone;
+  }
+
+  function getFullscreenElement() {
+    return document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement ||
+      null;
+  }
+
+  function requestFs(el) {
+    if (el.requestFullscreen) return el.requestFullscreen();
+    if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+    if (el.webkitRequestFullScreen) return el.webkitRequestFullScreen();
+    if (el.mozRequestFullScreen) return el.mozRequestFullScreen();
+    if (el.msRequestFullscreen) return el.msRequestFullscreen();
+    return null;
+  }
+
+  function exitFs() {
+    if (document.exitFullscreen) return document.exitFullscreen();
+    if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+    if (document.webkitCancelFullScreen) return document.webkitCancelFullScreen();
+    if (document.mozCancelFullScreen) return document.mozCancelFullScreen();
+    if (document.msExitFullscreen) return document.msExitFullscreen();
+    return null;
+  }
+
+  function syncFsButton() {
+    var btn = document.getElementById("btnFullscreen");
+    if (!btn) return;
+    if (isStandalone()) {
+      btn.style.display = "none";
+      return;
+    }
+    btn.style.display = "";
+    btn.textContent = getFullscreenElement() ? t("exitFs") : t("fullscreen");
+  }
+
+  function toggleFullscreen(e) {
+    if (e) {
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopPropagation) e.stopPropagation();
+    }
+    try {
+      if (getFullscreenElement()) {
+        exitFs();
+      } else {
+        var ret = requestFs(document.documentElement);
+        if (!ret && !document.documentElement.webkitRequestFullscreen) {
+          toast(t("fsFail"), true);
+        }
+      }
+    } catch (err) {
+      toast(t("fsFail2"), true);
+    }
+    setTimeout(syncFsButton, 200);
+    return false;
+  }
+
+  var btnFs = document.getElementById("btnFullscreen");
+  on(btnFs, "click", toggleFullscreen);
+  on(btnFs, "touchend", function (e) {
+    e.preventDefault();
+    toggleFullscreen(e);
+  });
+  on(document, "fullscreenchange", syncFsButton);
+  on(document, "webkitfullscreenchange", syncFsButton);
+  syncFsButton();
+
+  on(document.getElementById("btnClose"), "click", closeSettings);
+  on(document.getElementById("btnClose"), "touchend", function (e) {
+    e.preventDefault();
+    closeSettings(e);
+  });
+
+  on(drawer, "click", function (e) {
+    if (e.target === drawer) closeSettings(e);
+  });
+
+  on(document.getElementById("btnAdd"), "click", function (e) {
+    if (e.preventDefault) e.preventDefault();
+    addHost();
+  });
+  on(document.getElementById("host"), "keydown", function (e) {
+    var key = e.key || e.keyCode;
+    if (key === "Enter" || key === 13) {
+      if (e.preventDefault) e.preventDefault();
+      addHost();
+    }
+  });
+
+  function uid() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return window.crypto.randomUUID();
+      }
+    } catch (e) {}
+    return "h-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function toast(msg, isErr) {
+    var el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = "toast show" + (isErr ? " err" : "");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.className = "toast";
+    }, 2200);
+  }
+
+  function setAddMsg(msg, isErr) {
+    var el = document.getElementById("addMsg");
+    el.textContent = msg || "";
+    el.style.color = isErr ? "#ffb4b4" : "#8b95a8";
+  }
+
+  function loadHosts() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return Object.prototype.toString.call(raw) === "[object Array]" ? raw.slice(0, MAX_HOSTS) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHosts() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(hosts));
+      return true;
+    } catch (e) {
+        toast(t("storageFail"), true);
+      return false;
+    }
+  }
+
+  function addHost() {
+    try {
+        if (hosts.length >= MAX_HOSTS) {
+          setAddMsg(t("maxHosts"), true);
+          toast(t("maxHosts"), true);
+          return;
+        }
+        var alias = (document.getElementById("alias").value || "").replace(/^\s+|\s+$/g, "") || t("defaultAlias");
+        var host = (document.getElementById("host").value || "").replace(/^\s+|\s+$/g, "");
+        var port = Number((document.getElementById("port").value || "").replace(/^\s+|\s+$/g, "") || "18888");
+        if (!host) {
+          setAddMsg(t("needHost"), true);
+          toast(t("needHost"), true);
+          return;
+        }
+        if (!isFinite(port) || port !== Math.floor(port) || port < 1 || port > 65535) {
+          setAddMsg(t("badPort"), true);
+          toast(t("badPort"), true);
+          return;
+        }
+        for (var i = 0; i < hosts.length; i++) {
+          if (hosts[i].host === host && hosts[i].port === port) {
+            setAddMsg(t("dupHost"), true);
+            toast(t("dupHost"), true);
+            return;
+          }
+        }
+        hosts.push({ id: uid(), alias: alias, host: host, port: port });
+        saveHosts();
+        document.getElementById("alias").value = "";
+        document.getElementById("host").value = "";
+        document.getElementById("port").value = "18888";
+        setAddMsg(t("added") + " " + alias + " (" + host + ":" + port + ")");
+        toast(t("added") + " " + alias);
+        renderHostList();
+        renderBoard();
+        closeSettings();
+      } catch (err) {
+        var m = err && err.message ? err.message : String(err);
+        setAddMsg(m, true);
+        toast(t("addFail") + m, true);
+      }
+  }
+
+  function removeHost(id) {
+    var next = [];
+    for (var i = 0; i < hosts.length; i++) {
+      if (hosts[i].id !== id) next.push(hosts[i]);
+    }
+    hosts = next;
+    delete latest[id];
+    delete errors[id];
+    saveHosts();
+    renderHostList();
+    renderBoard();
+  }
+
+  function renderHostList() {
+    if (!hosts.length) {
+      hostList.innerHTML = '<p class="hint">' + t("noHosts") + "</p>";
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < hosts.length; i++) {
+      var h = hosts[i];
+      html += '<div class="host-item"><div><strong>' + escapeHtml(h.alias) +
+        "</strong><span>" + escapeHtml(h.host) + ":" + h.port +
+        '</span></div><button type="button" class="btn danger" data-del="' +
+        escapeHtml(h.id) + '">' + t("del") + "</button></div>";
+    }
+    hostList.innerHTML = html;
+    var buttons = hostList.querySelectorAll("[data-del]");
+    for (var j = 0; j < buttons.length; j++) {
+      (function (btn) {
+        on(btn, "click", function () {
+          removeHost(btn.getAttribute("data-del"));
+        });
+      })(buttons[j]);
+    }
+  }
+
+  function renderBoard() {
+    var count = hosts.length;
+    board.setAttribute("data-count", String(count));
+    if (!count) {
+      board.textContent = t("emptyBoard");
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < hosts.length; i++) html += hostCardHtml(hosts[i]);
+    board.innerHTML = html;
+  }
+
+  function getPath(obj, keys) {
+    var cur = obj;
+    for (var i = 0; i < keys.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[keys[i]];
+    }
+    return cur;
+  }
+
+  function hostCardHtml(h) {
+    var err = errors[h.id];
+    var data = latest[h.id];
+    if (err && !data) {
+      return '<section class="host error" data-id="' + escapeHtml(h.id) + '">' +
+        '<div class="host-top"><div class="host-name">' + escapeHtml(h.alias) +
+        '</div><div class="host-meta">' + t("offline") + "</div></div>" +
+        '<div class="sub">' + escapeHtml(err) + "</div>" +
+        '<div class="sub">' + escapeHtml(h.host) + ":" + h.port + "</div></section>";
+    }
+
+    var name = getPath(data, ["host", "name"]) || h.alias;
+    var os = getPath(data, ["host", "os"]) || "";
+    var arch = getPath(data, ["host", "arch"]) || "";
+    var meta = err ? t("delayed") : (os + " " + arch).replace(/^\s+|\s+$/g, "");
+    var cpu = num(getPath(data, ["cpu", "usagePercent"]));
+    var mem = num(getPath(data, ["memory", "usagePercent"]));
+    var swap = num(getPath(data, ["swap", "usagePercent"]));
+    var gpu = pickGpu(getPath(data, ["gpu"]));
+    var gpuUsage = num(gpu ? gpu.usagePercent : null);
+    var vramPct = vramPercent(gpu);
+    var disks = getPath(data, ["disks"]);
+    if (!isArray(disks)) disks = [];
+    var diskCap = null;
+    if (disks.length) {
+      diskCap = disks[0];
+      for (var i = 0; i < disks.length; i++) {
+        if (num(disks[i].usagePercent) > num(diskCap.usagePercent)) diskCap = disks[i];
+      }
+    }
+    var diskPct = diskCap ? num(diskCap.usagePercent) : null;
+    var netIn = Number(getPath(data, ["network", "bytesRecvPerSec"])) || 0;
+    var netOut = Number(getPath(data, ["network", "bytesSentPerSec"])) || 0;
+    var diskRead = 0;
+    var diskWrite = 0;
+    for (var d = 0; d < disks.length; d++) {
+      diskRead += Number(disks[d].bytesReadPerSec) || 0;
+      diskWrite += Number(disks[d].bytesWritePerSec) || 0;
+    }
+
+    var memSub = fmtBytes(getPath(data, ["memory", "usedBytes"])) + " / " +
+      fmtBytes(getPath(data, ["memory", "totalBytes"]));
+    var gpuSub = gpu ? escapeHtml(shortGpuName(gpu.name)) : "N/A";
+    var vramSub = (gpu && gpu.vramTotalBytes != null)
+      ? (fmtBytes(gpu.vramUsedBytes) + " / " + fmtBytes(gpu.vramTotalBytes))
+      : "N/A";
+    var swapObj = getPath(data, ["swap"]);
+    var swapSub = swapObj
+      ? (fmtBytes(swapObj.usedBytes) + " / " + fmtBytes(swapObj.totalBytes))
+      : "";
+    var diskSub = diskCap
+      ? (escapeHtml(diskCap.name) + " " + fmtBytes(diskCap.usedBytes) + " / " + fmtBytes(diskCap.totalBytes))
+      : "N/A";
+
+    return '<section class="host' + (err ? " error" : "") + '" data-id="' + escapeHtml(h.id) + '">' +
+      '<div class="host-top"><div class="host-name">' + escapeHtml(name) +
+      '</div><div class="host-meta">' + escapeHtml(meta || h.host) + "</div></div>" +
+      '<div class="rows">' +
+      '<div class="row">' + barMetric(t("cpu"), cpu) + barMetric(t("mem"), mem, memSub) + "</div>" +
+      '<div class="row">' + barMetric(t("gpu"), gpuUsage, gpuSub) + barMetric(t("vram"), vramPct, vramSub) + "</div>" +
+      '<div class="row gauges">' +
+      gaugeCell(t("down"), netIn) + gaugeCell(t("up"), netOut) +
+      gaugeCell(t("read"), diskRead) + gaugeCell(t("write"), diskWrite) +
+      "</div>" +
+      '<div class="row">' + barMetric(t("swap"), swap, swapSub) + barMetric(t("diskUsage"), diskPct, diskSub) + "</div>" +
+      "</div></section>";
+  }
+
+  function barMetric(label, percent, sub) {
+    var p = percent == null ? null : clamp(percent, 0, 100);
+    var bar = p == null
+      ? '<div class="bar"><i style="width:0%"></i></div>'
+      : '<div class="bar ' + barClass(p) + '"><i style="width:' + p + '%"></i></div>';
+    return '<div class="metric"><div class="metric-label"><span>' + label +
+      '</span><span class="val">' + pct(percent) + "</span></div>" + bar +
+      (sub ? '<div class="metric-sub">' + sub + "</div>" : "") + "</div>";
+  }
+
+  function gaugeCell(title, bytesPerSec) {
+    var ratio = rateToRatio(bytesPerSec);
+    var cls = ratio >= 0.9 ? "hot" : (ratio >= 0.7 ? "warn" : "");
+    var r = 40;
+    var cx = 50, cy = 52;
+    var circ = Math.PI * r;
+    var offset = circ * (1 - ratio);
+    var angle = Math.PI * (1 - ratio);
+    var nx = cx + r * Math.cos(angle);
+    var ny = cy - r * Math.sin(angle);
+    return '<div class="gauge-cell"><div class="g-title">' + title + '</div><div class="gauge">' +
+      '<svg viewBox="0 0 100 70">' +
+      '<path class="track" d="M 10 52 A 40 40 0 0 1 90 52" />' +
+      '<path class="arc ' + cls + '" d="M 10 52 A 40 40 0 0 1 90 52" stroke-dasharray="' +
+      circ.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '" />' +
+      '<line class="needle" x1="' + cx + '" y1="' + cy + '" x2="' + nx.toFixed(2) +
+      '" y2="' + ny.toFixed(2) + '" />' +
+      '<circle class="hub" cx="' + cx + '" cy="' + cy + '" r="2.4" />' +
+      '</svg><div class="g-num">' + fmtRateShort(bytesPerSec) + "</div></div>" +
+      '<div class="g-rate">' + fmtRate(bytesPerSec) + "</div></div>";
+  }
+
+  function rateToRatio(bps) {
+    var v = Math.max(0, Number(bps) || 0);
+    if (v <= 0) return 0;
+    var ratio = Math.log(1 + v) / Math.LN10 / (Math.log(1 + GAUGE_MAX_BPS) / Math.LN10);
+    return clamp(ratio, 0, 1);
+  }
+
+  function vramPercent(gpu) {
+    if (!gpu || gpu.vramTotalBytes == null || gpu.vramTotalBytes <= 0) return null;
+    if (gpu.vramUsedBytes == null) return null;
+    return clamp(100 * Number(gpu.vramUsedBytes) / Number(gpu.vramTotalBytes), 0, 100);
+  }
+
+  function pickGpu(gpus) {
+    if (!isArray(gpus) || !gpus.length) return null;
+    for (var i = 0; i < gpus.length; i++) {
+      var g = gpus[i];
+      if (g && (g.usagePercent != null || g.vramUsedBytes != null || g.vramTotalBytes != null)) return g;
+    }
+    return gpus[0];
+  }
+
+  function shortGpuName(name) {
+    return String(name || "").replace(/^NVIDIA\s+/i, "").replace(/^AMD\s+/i, "");
+  }
+
+  function isArray(v) {
+    return Object.prototype.toString.call(v) === "[object Array]";
+  }
+
+  function pollOne(h) {
+    if (inflight[h.id] && inflight[h.id].abort) {
+      try { inflight[h.id].abort(); } catch (e) {}
+    }
+
+    var finished = false;
+    var timer = setTimeout(function () {
+      if (!finished) {
+        finished = true;
+        errors[h.id] = t("timeout");
+        if (inflight[h.id] && inflight[h.id].abort) {
+          try { inflight[h.id].abort(); } catch (e) {}
+        }
+        patchCard(h.id);
+      }
+    }, 2500);
+
+    var url = "http://" + h.host + ":" + h.port + "/api/v1/stats";
+    var opts = { cache: "no-store" };
+    var ac = null;
+    if (typeof AbortController !== "undefined") {
+      ac = new AbortController();
+      opts.signal = ac.signal;
+      inflight[h.id] = ac;
+    } else {
+      inflight[h.id] = { abort: function () {} };
+    }
+
+    if (typeof fetch !== "function") {
+      finished = true;
+      clearTimeout(timer);
+      errors[h.id] = t("noFetch");
+      patchCard(h.id);
+      return;
+    }
+
+    fetch(url, opts).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }).then(function (json) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      latest[h.id] = json;
+      delete errors[h.id];
+      delete inflight[h.id];
+      patchCard(h.id);
+    }).catch(function (e) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      var msg = (e && e.name === "AbortError") ? t("timeout") : ((e && e.message) || t("connFail"));
+      errors[h.id] = msg;
+      delete inflight[h.id];
+      patchCard(h.id);
+    });
+  }
+
+  function patchCard(id) {
+    var idx = -1;
+    for (var i = 0; i < hosts.length; i++) {
+      if (hosts[i].id === id) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    var tmp = document.createElement("div");
+    tmp.innerHTML = hostCardHtml(hosts[idx]);
+    var next = tmp.firstChild;
+    var cur = board.querySelector('[data-id="' + id + '"]');
+    if (cur && next) {
+      if (cur.parentNode) cur.parentNode.replaceChild(next, cur);
+    } else if (!cur) {
+      renderBoard();
+    }
+  }
+
+  function tick() {
+    for (var i = 0; i < hosts.length; i++) pollOne(hosts[i]);
+  }
+
+  function num(v) {
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function pct(v) {
+    return v == null ? "N/A" : (Number(v).toFixed(1) + "%");
+  }
+  function clamp(v, a, b) {
+    return Math.min(b, Math.max(a, v));
+  }
+  function barClass(p) {
+    return p >= 90 ? "hot" : (p >= 75 ? "warn" : "");
+  }
+  function fmtBytes(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return "N/A";
+    var u = ["B", "KB", "MB", "GB", "TB"];
+    var i = 0;
+    var x = Math.max(0, v);
+    while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; }
+    return x.toFixed(x >= 10 || i === 0 ? 0 : 1) + " " + u[i];
+  }
+  function fmtRate(n) {
+    var v = Number(n);
+    if (!isFinite(v) || v <= 0) return "0 B/s";
+    return fmtBytes(v) + "/s";
+  }
+  function fmtRateShort(n) {
+    var v = Number(n) || 0;
+    if (v < 1024) return Math.round(v) + "";
+    if (v < 1024 * 1024) return (v / 1024).toFixed(v >= 10240 ? 0 : 1) + "K";
+    if (v < 1024 * 1024 * 1024) return (v / (1024 * 1024)).toFixed(v >= 10 * 1024 * 1024 ? 0 : 1) + "M";
+    return (v / (1024 * 1024 * 1024)).toFixed(1) + "G";
+  }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+
+  applyStaticUi();
+  renderBoard();
+  tick();
+  setInterval(tick, POLL_MS);
+})();
+  </script>
+</body>
+</html>

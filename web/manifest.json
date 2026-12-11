@@ -1,0 +1,9 @@
+{
+  "name": "mimu-mon",
+  "short_name": "mimu-mon",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#12151a",
+  "theme_color": "#12151a",
+  "orientation": "any"
+}

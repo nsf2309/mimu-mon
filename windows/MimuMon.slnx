@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MimuMon.Core/MimuMon.Core.csproj" />
+  <Project Path="MimuMon.Service/MimuMon.Service.csproj" />
+  <Project Path="MimuMon.Settings/MimuMon.Settings.csproj" />
+</Solution>
