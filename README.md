@@ -104,10 +104,6 @@ Fullscreen: use the **Fullscreen** button (Android Chrome) or **Add to Home Scre
 - Cross-platform UI runtimes  
 - Mandatory vendor GPU SDKs (NVML is loaded dynamically when present)
 
-### License
-
-Choose and add a license file when publishing (e.g. MIT).
-
 ---
 
 ## 中文
