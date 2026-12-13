@@ -8,6 +8,22 @@ public struct AppConfig: Codable, Sendable {
     public var rateLimitBurst: Double = 10
     public var autoStart: Bool = true
 
+    public init(
+        port: Int = 18888,
+        bind: String = "0.0.0.0",
+        cacheTtlMs: Int = 800,
+        rateLimitPerSec: Double = 5,
+        rateLimitBurst: Double = 10,
+        autoStart: Bool = true
+    ) {
+        self.port = port
+        self.bind = bind
+        self.cacheTtlMs = cacheTtlMs
+        self.rateLimitPerSec = rateLimitPerSec
+        self.rateLimitBurst = rateLimitBurst
+        self.autoStart = autoStart
+    }
+
     public static var configDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("mimu-mon", isDirectory: true)
@@ -21,7 +37,7 @@ public struct AppConfig: Codable, Sendable {
         let fm = FileManager.default
         try? fm.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         guard fm.fileExists(atPath: configPath.path) else {
-            var created = AppConfig()
+            let created = AppConfig()
             created.save()
             return created
         }
