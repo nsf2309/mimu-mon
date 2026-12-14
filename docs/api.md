@@ -98,7 +98,7 @@
 | `host.os` | string | `windows` 或 `macos` |
 | `host.arch` | string | 如 `x64` / `arm64` |
 | `gpu` | array | 尽力而为；无适配器时可为 `[]`；**独显优先排序**（`gpu[0]` 一般为主要 GPU） |
-| `gpu[].usagePercent` / `vramUsedBytes` | number\|null | Windows：NVIDIA 经 NVML；其它尽量走性能计数器 |
+| `gpu[].usagePercent` / `vramUsedBytes` | number\|null | Windows：NVIDIA 经 NVML，其它尽量走性能计数器；macOS：IOAccelerator `Device Utilization %` + 统一内存占用（`Alloc system memory` / `In use system memory`），`vramTotalBytes` 为 Metal `recommendedMaxWorkingSetSize` |
 | `disks` | array | 固定盘 / 本地卷；排除伪文件系统 |
 | `disks[].bytesReadPerSec` / `bytesWritePerSec` | number | 实时读写速率（字节/秒） |
 | `network.interfaces` | array | 活跃非回环接口速率 |

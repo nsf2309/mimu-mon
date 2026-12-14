@@ -115,21 +115,154 @@ public final class SystemSampler: @unchecked Sendable {
     }
 
     private func sampleGpu() -> [GpuInfo] {
+        let metalDevices = MTLCopyAllDevices()
+        let accelerators = sampleIoAccelerators()
+        var usedMetal = Set<ObjectIdentifier>()
         var list: [GpuInfo] = []
-        for device in MTLCopyAllDevices() {
-            let name = device.name
-            var vram: Int64? = nil
-            var used: Int64? = nil
-            if device.recommendedMaxWorkingSetSize > 0 {
-                vram = Int64(device.recommendedMaxWorkingSetSize)
+
+        for accel in accelerators {
+            let metal = matchMetalDevice(model: accel.model, devices: metalDevices, used: &usedMetal)
+            let name = accel.model
+                ?? metal?.name
+                ?? "GPU"
+            var vramTotal: Int64? = nil
+            if let metal, metal.recommendedMaxWorkingSetSize > 0 {
+                vramTotal = Int64(metal.recommendedMaxWorkingSetSize)
+            } else if let used = accel.vramUsedBytes, let free = accel.vramFreeBytes, used >= 0, free >= 0 {
+                vramTotal = used + free
             }
-            // Best-effort current working set when available.
-            let current = Int64(device.currentAllocatedSize)
-            if current > 0 { used = current }
-            list.append(GpuInfo(name: name, usagePercent: nil, vramTotalBytes: vram, vramUsedBytes: used))
+            list.append(GpuInfo(
+                name: name,
+                usagePercent: accel.usagePercent,
+                vramTotalBytes: vramTotal,
+                vramUsedBytes: accel.vramUsedBytes
+            ))
         }
+
+        // Metal-only fallback when IOAccelerator is unavailable.
+        if list.isEmpty {
+            for device in metalDevices {
+                var vram: Int64? = nil
+                if device.recommendedMaxWorkingSetSize > 0 {
+                    vram = Int64(device.recommendedMaxWorkingSetSize)
+                }
+                list.append(GpuInfo(
+                    name: device.name,
+                    usagePercent: nil,
+                    vramTotalBytes: vram,
+                    vramUsedBytes: nil
+                ))
+            }
+        }
+
         return list.sorted {
             ($0.vramTotalBytes ?? 0) > ($1.vramTotalBytes ?? 0)
+        }
+    }
+
+    private struct AcceleratorSample {
+        var model: String?
+        var usagePercent: Double?
+        var vramUsedBytes: Int64?
+        var vramFreeBytes: Int64?
+    }
+
+    /// System-wide GPU util / memory from IOAccelerator PerformanceStatistics.
+    private func sampleIoAccelerators() -> [AcceleratorSample] {
+        var list: [AcceleratorSample] = []
+        var iterator: io_iterator_t = 0
+        guard let matching = IOServiceMatching("IOAccelerator"),
+              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS
+        else { return list }
+        defer { IOObjectRelease(iterator) }
+
+        var service = IOIteratorNext(iterator)
+        while service != 0 {
+            defer {
+                IOObjectRelease(service)
+                service = IOIteratorNext(iterator)
+            }
+            var props: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+                  let dict = props?.takeRetainedValue() as? [String: Any]
+            else { continue }
+
+            let model = dict["model"] as? String
+            let perf = dict["PerformanceStatistics"] as? [String: Any] ?? [:]
+            let usage = firstNumber(in: perf, keys: [
+                "Device Utilization %",
+                "GPU Activity(%)",
+                "gpuActivity",
+                "Renderer Utilization %",
+                "Tiler Utilization %"
+            ])
+            // Discrete: inUseVidMemoryBytes. Apple Silicon unified: Alloc (mapped) then In use (active).
+            let used = firstInt64(in: perf, keys: [
+                "inUseVidMemoryBytes",
+                "vramUsedBytes",
+                "Alloc system memory",
+                "In use system memory"
+            ])
+            let free = firstInt64(in: perf, keys: ["vramFreeBytes"])
+
+            if usage == nil && used == nil && model == nil { continue }
+            list.append(AcceleratorSample(
+                model: model,
+                usagePercent: usage.map { (min(100, max(0, $0)) * 10).rounded() / 10 },
+                vramUsedBytes: used.map { max(0, $0) },
+                vramFreeBytes: free.map { max(0, $0) }
+            ))
+        }
+        return list
+    }
+
+    private func matchMetalDevice(
+        model: String?,
+        devices: [MTLDevice],
+        used: inout Set<ObjectIdentifier>
+    ) -> MTLDevice? {
+        if let model {
+            let needle = model.lowercased()
+            if let hit = devices.first(where: {
+                !used.contains(ObjectIdentifier($0)) &&
+                ($0.name.lowercased().contains(needle) || needle.contains($0.name.lowercased()))
+            }) {
+                used.insert(ObjectIdentifier(hit))
+                return hit
+            }
+        }
+        if let next = devices.first(where: { !used.contains(ObjectIdentifier($0)) }) {
+            used.insert(ObjectIdentifier(next))
+            return next
+        }
+        return nil
+    }
+
+    private func firstNumber(in dict: [String: Any], keys: [String]) -> Double? {
+        for key in keys {
+            if let n = numberValue(dict[key]) { return n }
+        }
+        return nil
+    }
+
+    private func firstInt64(in dict: [String: Any], keys: [String]) -> Int64? {
+        for key in keys {
+            if let n = numberValue(dict[key]) { return Int64(n.rounded()) }
+        }
+        return nil
+    }
+
+    private func numberValue(_ any: Any?) -> Double? {
+        switch any {
+        case let n as NSNumber: return n.doubleValue
+        case let n as Double: return n
+        case let n as Float: return Double(n)
+        case let n as Int: return Double(n)
+        case let n as Int64: return Double(n)
+        case let n as UInt64: return Double(n)
+        case let n as Int32: return Double(n)
+        case let n as UInt32: return Double(n)
+        default: return nil
         }
     }
 
